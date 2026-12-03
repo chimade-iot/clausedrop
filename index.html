@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClauseDrop — Tetris for Legal &amp; Contracting Pros</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">§</div>
+        <div>
+          <h1>ClauseDrop <span class="tag">CONTRACTRIS</span></h1>
+          <p class="subtitle">Stack clauses. Catch AI hallucinations. Close deals before EOQ.</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-theme" class="pill-btn" title="Switch Light / Dark theme">
+          🌙 <span id="theme-label">Dark</span>
+        </button>
+        <button id="btn-ai-ghost" class="pill-btn active" title="Toggle LexBot AI placement suggestion">
+          🤖 AI Ghost: <span id="ai-ghost-label">ON</span>
+        </button>
+        <button id="btn-music" class="pill-btn active" title="Toggle background music">
+          🎵 Music: <span id="music-label">ON</span>
+        </button>
+        <button id="btn-sound" class="pill-btn active" title="Toggle arcade sound effects">
+          🔊 SFX: <span id="sound-label">ON</span>
+        </button>
+        <button id="btn-pause" class="pill-btn" title="Pause game (P)">
+          ⏸ Pause
+        </button>
+        <button id="btn-help" class="pill-btn" title="How to play">
+          ? Rules
+        </button>
+      </div>
+    </header>
+
+    <main class="game-layout">
+      <!-- LEFT PANEL: HOLD, KPIs, CONTROLS -->
+      <aside class="panel left-panel">
+        <section class="card">
+          <div class="card-header">
+            <span>HOLD CLAUSE</span>
+            <kbd>C</kbd>
+          </div>
+          <canvas id="hold-canvas" width="136" height="96"></canvas>
+          <div id="hold-name" class="mini-label">Empty Parking Lot</div>
+        </section>
+
+        <section class="card kpi-card">
+          <div class="card-header">
+            <span>LEGAL OPS KPIs</span>
+            <span id="quarter-badge" class="quarter-pill">Q1</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <span class="kpi-label">ACV Closed</span>
+              <strong id="score-val" class="kpi-value accent-green">$0</strong>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Best ACV</span>
+              <strong id="best-val" class="kpi-value">$0</strong>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Deals Signed</span>
+              <strong id="lines-val" class="kpi-value">0</strong>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Loopholes</span>
+              <strong id="holes-val" class="kpi-value accent-amber">0</strong>
+            </div>
+          </div>
+          <div class="stage-bar">
+            <span id="stage-name">Q1 Pipeline</span>
+            <span id="speed-label">1.0x</span>
+          </div>
+        </section>
+
+        <section class="card controls-card">
+          <div class="card-header"><span>CONTROLS</span></div>
+          <ul class="key-list">
+            <li><span>Move</span><span><kbd>←</kbd> <kbd>→</kbd></span></li>
+            <li><span>Rotate</span><span><kbd>↑</kbd> / <kbd>Z</kbd></span></li>
+            <li><span>Soft / Hard Drop</span><span><kbd>↓</kbd> / <kbd>Space</kbd></span></li>
+            <li><span>Hold Clause</span><span><kbd>C</kbd></span></li>
+            <li><span>HITL Reject Glitch</span><span><kbd>R</kbd></span></li>
+            <li><span>AI Redline Beam</span><span><kbd>E</kbd></span></li>
+          </ul>
+        </section>
+      </aside>
+
+      <!-- CENTER: CONTRACT BOARD -->
+      <section class="board-stage">
+        <div class="board-frame">
+          <div class="board-top-strip">
+            <span id="active-clause-pill" class="clause-pill">READY TO DRAFT</span>
+            <span id="combo-pill" class="combo-pill hidden">COMBO x2</span>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="board-canvas" width="320" height="640"></canvas>
+
+            <!-- Floating Toast Banner inside board -->
+            <div id="board-toast" class="board-toast hidden"></div>
+
+            <!-- Start / Pause / Game Over Overlay -->
+            <div id="overlay" class="overlay">
+              <div class="overlay-card">
+                <div id="overlay-badge" class="overlay-badge">LEGAL OPS ARCADE</div>
+                <h2 id="overlay-title">ClauseDrop</h2>
+                <p id="overlay-desc">
+                  Snap falling contract clauses into full rows to sign &amp; ship deals.
+                  Watch out for <strong>LexBot’s hallucinations</strong>—don’t trust every AI suggestion!
+                </p>
+
+                <div id="gameover-stats" class="gameover-stats hidden">
+                  <div class="rank-banner">
+                    <span class="rank-label">YOUR LEGAL OPS TITLE</span>
+                    <strong id="rank-title">Deal Closer</strong>
+                  </div>
+                  <div class="summary-grid">
+                    <div><span>ACV Closed</span><strong id="final-acv">$0</strong></div>
+                    <div><span>Lines Signed</span><strong id="final-lines">0</strong></div>
+                    <div><span>HITL Catches</span><strong id="final-catches">0</strong></div>
+                    <div><span>AI Traps Avoided</span><strong id="final-traps">0</strong></div>
+                  </div>
+                </div>
+
+                <button id="btn-start" class="primary-btn">Start Drafting (Enter)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Touch / Mouse Quick Controls -->
+          <div class="touch-controls">
+            <button data-act="left" title="Move Left">◀</button>
+            <button data-act="rotate" title="Rotate">⟳</button>
+            <button data-act="down" title="Soft Drop">▼</button>
+            <button data-act="right" title="Move Right">▶</button>
+            <button data-act="drop" class="wide" title="Hard Drop">DROP</button>
+            <button data-act="hold" title="Hold Clause">HOLD</button>
+            <button data-act="reject" class="danger" title="HITL Reject Hallucination">HITL</button>
+            <button data-act="beam" class="ai" title="Fire AI Redline Beam">BEAM</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: NEXT QUEUE, AI COPILOT & ABILITIES -->
+      <aside class="panel right-panel">
+        <section class="card">
+          <div class="card-header">
+            <span>INCOMING QUEUE</span>
+            <span class="mini-tag">NEXT 3</span>
+          </div>
+          <canvas id="next-canvas" width="136" height="230"></canvas>
+        </section>
+
+        <section class="card copilot-card">
+          <div class="card-header">
+            <span>🤖 LEXBOT COPILOT</span>
+            <span id="ai-confidence" class="conf-badge">READY</span>
+          </div>
+          <div id="copilot-feed" class="copilot-feed">
+            Press Start to spin up LexBot v2.4. Warning: model may occasionally hallucinate terms.
+          </div>
+        </section>
+
+        <section class="card abilities-card">
+          <div class="card-header"><span>LEGAL-AI ACTIONS</span></div>
+
+          <div class="ability-box">
+            <div class="ability-top">
+              <span>🛡 HITL Reject Tokens</span>
+              <kbd>R</kbd>
+            </div>
+            <div id="hitl-pips" class="pips"></div>
+            <button id="btn-hitl" class="action-btn danger-btn" disabled>
+              Reject Hallucination (R)
+            </button>
+            <p class="ability-hint">Zaps a falling Glitch Clause before it locks in.</p>
+          </div>
+
+          <div class="ability-box">
+            <div class="ability-top">
+              <span>⚡ AI Redline Beam</span>
+              <kbd>E</kbd>
+            </div>
+            <div class="meter-track">
+              <div id="beam-fill" class="meter-fill"></div>
+            </div>
+            <button id="btn-beam" class="action-btn ai-btn" disabled>
+              Execute Redline Beam (E)
+            </button>
+            <p class="ability-hint">Clear lines to charge 100%, then vaporize your messiest row.</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- HELP MODAL -->
+  <div id="help-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>How to Play ClauseDrop</h3>
+        <button id="btn-close-help" class="icon-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Goal:</strong> Fit falling contract clauses into complete horizontal rows to sign &amp; ship deals before the stack reaches the top.</p>
+        <ul>
+          <li><strong>AI Ghost Suggestion:</strong> LexBot projects a cyan/amber outline where it thinks the clause belongs. Watch out—about <strong>20% of the time</strong> LexBot hallucinates a terrible spot with high fake confidence!</li>
+          <li><strong>Hallucination Glitch Blocks:</strong> Periodically a flashing red-purple block drops (e.g., <em>"Arbitration on Mars"</em>). Press <kbd>R</kbd> while it’s falling to spend a <strong>HITL Token</strong> and reject it, or clear the row it lands in to scrub it.</li>
+          <li><strong>AI Redline Beam:</strong> Clearing rows charges your CLM Copilot meter. At 100%, press <kbd>E</kbd> to vaporize your worst row (the lowest row with loopholes or glitch blocks).</li>
+          <li><strong>Hold Clause (<kbd>C</kbd>):</strong> Park an awkward Indemnity or AI Addendum block for later.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <audio id="bgm-audio" src="MUSCInst-Quirky_funny_comedy_-Elevenlabs.mp3" loop preload="auto"></audio>
+  <script src="game.js"></script>
+</body>
+</html>
