@@ -1259,7 +1259,19 @@
     // browser chrome on mobile better than a CSS vh unit does.
     const wrap = boardCanvas.parentElement;
     const availW = Math.min(wrap ? wrap.clientWidth : 320, 520);
-    const availH = window.innerHeight - (window.innerWidth < 920 ? 230 : 160);
+
+    // Measure what is actually above and below the board rather than
+    // subtracting a guessed constant. A magic number was wrong the moment
+    // the topbar wrapped to a different number of rows.
+    let availH;
+    if (window.innerWidth < 920) {
+      const top = wrap ? wrap.getBoundingClientRect().top : 180;
+      const pad = document.querySelector('.touch-controls');
+      const below = pad ? pad.getBoundingClientRect().height + 24 : 150;
+      availH = window.innerHeight - top - below;
+    } else {
+      availH = window.innerHeight - 160;
+    }
 
     let cssW = Math.min(availW, Math.max(180, availH / 2));
     let cssH = cssW * 2;
