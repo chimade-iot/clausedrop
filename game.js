@@ -1473,3 +1473,71 @@
    ====================================================================== */
 
 })();
+/* ======================================================================
+   ClauseDrop — iOS zoom fix (addendum to the mobile patch)
+   ----------------------------------------------------------------------
+   PASTE directly ABOVE the final })(); again, after the previous patch.
+
+   The problem: tap-to-rotate and Safari's double-tap-to-zoom are the same
+   gesture. Rotate twice quickly and the page zooms instead.
+
+   Note that editing the viewport meta tag does NOT fix this. iOS Safari
+   has deliberately ignored user-scalable=no and maximum-scale since iOS
+   10, for accessibility reasons. Only the three things below work.
+   ====================================================================== */
+
+  /* 1. touch-action: manipulation is the one property iOS honours for
+        suppressing double-tap zoom. The board keeps 'none' so drags do
+        not scroll; everything else gets 'manipulation' so buttons still
+        feel instant but a double tap does nothing. */
+
+  const shell = document.querySelector('.app-shell') || document.body;
+  shell.style.touchAction = 'manipulation';
+  boardCanvas.style.touchAction = 'none';
+
+  /* 2. Stop the text selection magnifier appearing on a long press,
+        which otherwise fires while you are holding a movement button. */
+
+  [shell.style, document.body.style].forEach((s) => {
+    s.webkitUserSelect = 'none';
+    s.userSelect = 'none';
+    s.webkitTouchCallout = 'none';
+  });
+
+  /* 3. Pinch zoom arrives on iOS as gesture events, which touch-action
+        does not cover at all. These have to be cancelled explicitly, and
+        passive:false is required or preventDefault is ignored. */
+
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  });
+
+  /* 4. Belt and braces. Older iOS builds still zoom on a fast double tap
+        even with touch-action set, so swallow the second tap when it
+        lands on the board within the double-tap window. */
+
+  let lastTouchEnd = 0;
+  boardCanvas.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastTouchEnd < 350) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
+
+  /* 5. If the page is already zoomed when the game starts, nothing above
+        un-zooms it, and fitBoard() will have measured a zoomed viewport.
+        visualViewport reports the real scale, so re-fit once it settles. */
+
+  if (window.visualViewport) {
+    let vvT = 0;
+    window.visualViewport.addEventListener('resize', () => {
+      clearTimeout(vvT);
+      vvT = setTimeout(fitBoard, 200);
+    });
+  }
+
+/* ======================================================================
+   After committing: pinch out once to reset Safari's current zoom, then
+   reload. The fix prevents new zooming; it cannot undo zoom already
+   applied to the page.
+   ====================================================================== */
+
