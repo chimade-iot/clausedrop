@@ -1216,14 +1216,7 @@
   /* ======================================================================
    ClauseDrop — mobile patch
    ----------------------------------------------------------------------
-   PASTE THIS INTO game.js directly ABOVE the final line of the file,
-   which is:   })();
-
-   That is the whole instruction. Everything here is listener registration
-   plus one call to fitBoard(), so it is safe to run after the existing
-   initial paint; fitBoard() repaints anyway.
-
-   It must go inside the IIFE: it reaches moveActive, rotateActive,
+   This block runs inside the IIFE and must stay there: it reaches moveActive, rotateActive,
    hardDrop, holdActive, rejectGlitch, fireRedlineBeam, togglePause,
    syncUI, renderBoard, score, running, paused and gameOver through the
    closure. Pasted outside, none of those exist and nothing will work.
@@ -1472,12 +1465,9 @@
    most of what makes a web game feel native on Android.
    ====================================================================== */
 
-})();
 /* ======================================================================
    ClauseDrop — iOS zoom fix (addendum to the mobile patch)
    ----------------------------------------------------------------------
-   PASTE directly ABOVE the final })(); again, after the previous patch.
-
    The problem: tap-to-rotate and Safari's double-tap-to-zoom are the same
    gesture. Rotate twice quickly and the page zooms instead.
 
@@ -1535,9 +1525,8 @@
     });
   }
 
-/* ======================================================================
-   After committing: pinch out once to reset Safari's current zoom, then
-   reload. The fix prevents new zooming; it cannot undo zoom already
-   applied to the page.
-   ====================================================================== */
-
+/* ----------------------------------------------------------------------
+   Note: this prevents new zooming but cannot undo zoom Safari has already
+   applied to the page. Pinch out once and reload after a fresh install.
+   ---------------------------------------------------------------------- */
+})();
