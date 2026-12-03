@@ -756,3 +756,73 @@ canvas {
     display: none;
   }
 }
+
+/* ======================================================================
+   Mobile-first layout override
+   ----------------------------------------------------------------------
+   The desktop build is three columns: a left panel (hold, KPIs, keyboard
+   controls), the board, and a right panel (queue, copilot, abilities).
+   Collapsing that to one column stacked them in source order, which put
+   two large panels above the board. On a phone the game itself was below
+   the fold.
+
+   display:contents dissolves the two panel wrappers so their cards become
+   direct children of .game-layout, which lets each card be ordered
+   individually. No HTML and no JavaScript changes.
+   ====================================================================== */
+
+@media (max-width: 920px) {
+
+  .app-shell { padding: .5rem .5rem 1rem; gap: .5rem; }
+
+  /* --- topbar: one compact row, not four rows of pills --- */
+  .topbar { padding: .5rem .6rem; gap: .4rem; }
+  .topbar .brand-badge { width: 2rem; height: 2rem; font-size: 1rem; }
+  .topbar h1 { font-size: 1.05rem; }
+  .topbar .tagline, .topbar .brand p { display: none; }
+  .topbar-actions { gap: .3rem; }
+  .topbar-actions button {
+    font-size: .625rem; padding: .3rem .5rem; letter-spacing: .02em;
+  }
+
+  /* --- the game itself, in the order a thumb needs it --- */
+  .game-layout { display: flex; flex-direction: column; gap: .5rem; }
+  .left-panel, .right-panel { display: contents; }
+
+  .board-stage                     { order: 1; }
+  .abilities-card                  { order: 2; }
+  .kpi-card                        { order: 3; }
+  .left-panel  > .card:first-child { order: 4; }   /* hold */
+  .right-panel > .card:first-child { order: 5; }   /* next queue */
+  .copilot-card                    { order: 6; }
+  .controls-card                   { display: none; }
+
+  /* --- the cards below the board are reference, not furniture --- */
+  .card { padding: .6rem .7rem; }
+
+  /* The hold slot reserved a tall empty box on a screen that has none
+     to spare. It only ever contains one small piece preview. */
+  .left-panel > .card:first-child #hold-canvas { max-height: 3.2rem; }
+  .left-panel > .card:first-child { min-height: 0; }
+
+  .kpi-card .kpi-grid { gap: .4rem; }
+  .kpi-card .kpi-grid > * { padding: .4rem .5rem; }
+
+  /* --- HITL and BEAM sit directly under the board, side by side --- */
+  .abilities-card { padding: .5rem; }
+  .abilities-card .ability { margin: 0; }
+  .abilities-card button { width: 100%; padding: .7rem .5rem; font-size: .7rem; }
+}
+
+/* Short screens in landscape: the board is the only thing worth showing. */
+@media (max-width: 920px) and (max-height: 520px) {
+  .kpi-card, .copilot-card,
+  .left-panel > .card:first-child,
+  .right-panel > .card:first-child { display: none; }
+}
+
+@media (max-width: 920px) {
+  /* The six toggles were taking three rows and 180px of a 844px screen. */
+  .topbar-actions button { font-size: .58rem; padding: .26rem .42rem; }
+  .topbar { padding: .4rem .5rem; }
+}
