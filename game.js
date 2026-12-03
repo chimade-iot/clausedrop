@@ -1213,4 +1213,263 @@
   syncMusic();
   syncUI();
   renderBoard(0);
+  /* ======================================================================
+   ClauseDrop — mobile patch
+   ----------------------------------------------------------------------
+   PASTE THIS INTO game.js directly ABOVE the final line of the file,
+   which is:   })();
+
+   That is the whole instruction. Everything here is listener registration
+   plus one call to fitBoard(), so it is safe to run after the existing
+   initial paint; fitBoard() repaints anyway.
+
+   It must go inside the IIFE: it reaches moveActive, rotateActive,
+   hardDrop, holdActive, rejectGlitch, fireRedlineBeam, togglePause,
+   syncUI, renderBoard, score, running, paused and gameOver through the
+   closure. Pasted outside, none of those exist and nothing will work.
+
+   Nothing above needs editing. The one optional edit is noted at the end.
+   ====================================================================== */
+
+  /* --- 0. small helpers ------------------------------------------- */
+
+  // Haptics are a no-op on desktop and on iOS Safari, which does not
+  // implement vibrate. Guarded so it never throws.
+  const buzz = (ms) => {
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {}
+  };
+
+  const playable = () => running && !paused && !gameOver;
+
+  // Every input path ends the same way, so say it once.
+  const afterInput = () => { syncUI(); renderBoard(performance.now()); };
+
+
+  /* --- 1. canvas: size to the viewport, sharp on high-DPI screens --
+
+     game.js never set canvas.width/height, so the backing store was
+     whatever the HTML declared (320x640) while CSS stretched it across
+     up to ~960 device pixels on a DPR-3 phone. That is the softness.
+
+     Only the board is rescaled. renderMiniPreview() centres its drawing
+     using canvas.width, so scaling the hold/next canvases would push
+     those previews off-centre. Left alone deliberately.
+
+     clearRect in renderBoard uses boardCanvas.width/height, which after
+     setTransform clears a larger rect than needed. Harmless.          */
+
+  function fitBoard() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+    // Fit to whichever is tighter: the column width, or the height left
+    // once the HUD is accounted for. innerHeight tracks the collapsing
+    // browser chrome on mobile better than a CSS vh unit does.
+    const wrap = boardCanvas.parentElement;
+    const availW = Math.min(wrap ? wrap.clientWidth : 320, 520);
+    const availH = window.innerHeight - (window.innerWidth < 920 ? 230 : 160);
+
+    let cssW = Math.min(availW, Math.max(180, availH / 2));
+    let cssH = cssW * 2;
+
+    boardCanvas.style.maxWidth = 'none';   // beats the 320px rule in style.css
+    boardCanvas.style.width = cssW + 'px';
+    boardCanvas.style.height = cssH + 'px';
+
+    boardCanvas.width = Math.round(COLS * CELL * dpr);
+    boardCanvas.height = Math.round(ROWS * CELL * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    renderBoard(performance.now());
+  }
+
+  window.addEventListener('resize', fitBoard);
+  window.addEventListener('orientationchange', () => setTimeout(fitBoard, 150));
+  fitBoard();
+
+
+  /* --- 2. the board is the controller -----------------------------
+
+     The original build had click handlers on eight small buttons and no
+     gestures, so moving four columns meant four taps while the piece
+     kept falling. Drag to move, tap to rotate, flick down to slam.     */
+
+  const SWIPE_CELL = 24;          // px of travel per column moved
+  const FLICK_PX = 80;            // vertical travel that counts as a slam
+  const FLICK_MS = 260;           // and how quickly it has to happen
+  const TAP_PX = 12;              // movement allowed before a tap is not a tap
+
+  let pStartX = 0, pStartY = 0, pLastX = 0, pLastY = 0, pStartT = 0;
+  let pMoved = false, pActive = false;
+
+  // Without this, a slightly diagonal drag scrolls the page mid-game.
+  boardCanvas.style.touchAction = 'none';
+  document.documentElement.style.overscrollBehavior = 'contain';
+
+  boardCanvas.addEventListener('pointerdown', (e) => {
+    if (!playable()) return;
+    pActive = true;
+    try { boardCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    pStartX = pLastX = e.clientX;
+    pStartY = pLastY = e.clientY;
+    pStartT = performance.now();
+    pMoved = false;
+    e.preventDefault();
+  });
+
+  boardCanvas.addEventListener('pointermove', (e) => {
+    if (!pActive || !playable()) return;
+    e.preventDefault();
+
+    const dx = e.clientX - pLastX;
+    const dy = e.clientY - pLastY;
+
+    // Horizontal wins ties, so a sloppy sideways drag does not soft-drop.
+    if (Math.abs(dx) >= SWIPE_CELL && Math.abs(dx) >= Math.abs(dy)) {
+      const steps = Math.trunc(dx / SWIPE_CELL);
+      for (let i = 0; i < Math.abs(steps); i++) moveActive(Math.sign(dx), 0);
+      pLastX = e.clientX;
+      pMoved = true;
+      afterInput();
+    } else if (dy >= SWIPE_CELL) {
+      if (moveActive(0, 1)) score += 100;   // parity with ArrowDown
+      pLastY = e.clientY;
+      pMoved = true;
+      afterInput();
+    }
+  });
+
+  function endPointer(e) {
+    if (!pActive) return;
+    pActive = false;
+    if (!playable()) return;
+
+    const dt = performance.now() - pStartT;
+    const dx = e.clientX - pStartX;
+    const dy = e.clientY - pStartY;
+
+    if (!pMoved && Math.hypot(dx, dy) < TAP_PX && dt < 300) {
+      rotateActive();                                   // tap rotates
+      buzz(8);
+    } else if (!pMoved && dy > FLICK_PX && dt < FLICK_MS &&
+               Math.abs(dx) < FLICK_PX) {
+      hardDrop();                                       // flick slams
+      buzz(25);
+    }
+    afterInput();
+  }
+
+  boardCanvas.addEventListener('pointerup', endPointer);
+  boardCanvas.addEventListener('pointercancel', () => { pActive = false; });
+
+
+  /* --- 3. buttons: pointerdown, and hold to repeat ----------------
+
+     The originals were click handlers with no repeat. Rather than edit
+     that block, each button is cloned over itself, which drops every
+     listener attached to it, and then rewired here.
+
+     Repeat timing mirrors a desktop keyboard: a pause, then fast.      */
+
+  const HOLD_DELAY = 250;         // ms before auto-repeat starts
+  const HOLD_RATE = 60;           // ms between repeats after that
+
+  const ACTIONS = {
+    left:   () => moveActive(-1, 0),
+    right:  () => moveActive(1, 0),
+    down:   () => { if (moveActive(0, 1)) score += 100; },
+    rotate: () => rotateActive(),
+    drop:   () => { hardDrop(); buzz(25); },
+    hold:   () => holdActive(),
+    reject: () => { rejectGlitch(); buzz(40); },
+    beam:   () => { fireRedlineBeam(); buzz(60); },
+  };
+
+  // Only movement should repeat. Rotating or slamming on a long press is
+  // the fastest way to lose a piece you were just resting your thumb on.
+  const REPEATS = new Set(['left', 'right', 'down']);
+
+  document.querySelectorAll('.touch-controls button').forEach((old) => {
+    const btn = old.cloneNode(true);
+    old.replaceWith(btn);
+
+    btn.style.touchAction = 'none';
+    let delayT = 0, repeatT = 0;
+
+    const fire = () => {
+      const act = ACTIONS[btn.dataset.act];
+      if (!act || !playable()) return;
+      act();
+      afterInput();
+    };
+
+    const stop = () => {
+      clearTimeout(delayT);
+      clearInterval(repeatT);
+      delayT = repeatT = 0;
+    };
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (btn.disabled || !playable()) return;
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      fire();
+      if (!REPEATS.has(btn.dataset.act)) return;
+      delayT = setTimeout(() => {
+        repeatT = setInterval(fire, HOLD_RATE);
+      }, HOLD_DELAY);
+    });
+
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
+      btn.addEventListener(ev, stop));
+  });
+
+  // The page can lose the pointer entirely (a call, a notification).
+  window.addEventListener('blur', () => {
+    pActive = false;
+    document.querySelectorAll('.touch-controls button')
+      .forEach((b) => b.dispatchEvent(new Event('pointercancel')));
+  });
+
+
+  /* --- 4. pause when the app goes away ----------------------------
+
+     requestAnimationFrame stops in a hidden tab, so the piece freezes
+     and then resumes the instant you return, with the music still
+     running and no warning. On a phone that is every notification.      */
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && running && !paused && !gameOver) togglePause();
+  });
+
+
+  /* --- 5. do not tell a phone to press Enter ----------------------- */
+
+  if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+    if (els.btnStart) {
+      els.btnStart.textContent =
+        els.btnStart.textContent.replace(/\s*\(Enter\)\s*/i, '').trim();
+    }
+    const hint = document.createElement('p');
+    hint.className = 'touch-hint';
+    hint.textContent = 'Drag to move · tap to rotate · flick down to sign';
+    hint.style.cssText =
+      'margin:.6rem 0 0;font-size:11px;letter-spacing:.04em;opacity:.65;text-align:center';
+    if (els.overlayDesc && els.overlayDesc.parentElement) {
+      els.overlayDesc.parentElement.appendChild(hint);
+    }
+  }
+
+/* ======================================================================
+   OPTIONAL, one line, elsewhere in the file
+   ----------------------------------------------------------------------
+   Line-clear haptics cannot be added from here without duplicating the
+   clear logic. In the function that clears lines, next to the existing
+   sound.clear(count) call, add:
+
+       buzz(count >= 4 ? [30, 40, 30, 40, 60] : 30 * count);
+
+   An array makes a four-line clear feel different from a single. That is
+   most of what makes a web game feel native on Android.
+   ====================================================================== */
+
 })();
