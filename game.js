@@ -159,6 +159,10 @@
   const holdCtx = holdCanvas.getContext('2d');
   const nextCanvas = document.getElementById('next-canvas');
   const nextCtx = nextCanvas.getContext('2d');
+  const mHoldCanvas = document.getElementById('m-hold-canvas');
+  const mHoldCtx = mHoldCanvas ? mHoldCanvas.getContext('2d') : null;
+  const mNextCanvas = document.getElementById('m-next-canvas');
+  const mNextCtx = mNextCanvas ? mNextCanvas.getContext('2d') : null;
 
   const els = {
     score: document.getElementById('score-val'),
@@ -202,7 +206,40 @@
     btnHitl: document.getElementById('btn-hitl'),
     beamFill: document.getElementById('beam-fill'),
     btnBeam: document.getElementById('btn-beam'),
+    metaThemeColor: document.getElementById('meta-theme-color'),
+    // Mobile HUD & drawer mirrors
+    mScore: document.getElementById('m-score-val'),
+    mBtnPause: document.getElementById('m-btn-pause'),
+    mBtnMenu: document.getElementById('m-btn-menu'),
+    mBtnHitl: document.getElementById('m-btn-hitl'),
+    mHitlCount: document.getElementById('m-hitl-count'),
+    mBtnBeam: document.getElementById('m-btn-beam'),
+    mBeamPct: document.getElementById('m-beam-pct'),
+    mBtnTheme: document.getElementById('m-btn-theme'),
+    mBtnAiGhost: document.getElementById('m-btn-ai-ghost'),
+    mBtnMusic: document.getElementById('m-btn-music'),
+    mBtnSound: document.getElementById('m-btn-sound'),
+    mStageVal: document.getElementById('m-stage-val'),
+    mBestVal: document.getElementById('m-best-val'),
+    mLinesVal: document.getElementById('m-lines-val'),
+    mHolesVal: document.getElementById('m-holes-val'),
+    mAiConfidence: document.getElementById('m-ai-confidence'),
+    mCopilotFeed: document.getElementById('m-copilot-feed'),
   };
+
+  const buzz = (ms) => {
+    try {
+      if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
+        navigator.vibrate(ms);
+      }
+    } catch (_) {}
+  };
+
+  const isDesktopKeyboard = () =>
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+    window.innerWidth >= 920;
+
+  const startBtnText = (label) => (isDesktopKeyboard() ? `${label} (Enter)` : label);
 
   // Web Audio Synth
   const sound = {
@@ -301,10 +338,18 @@
     theme = nextTheme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_KEY, theme);
-    els.btnTheme.innerHTML = theme === 'light'
+    const labelHtml = theme === 'light'
       ? '☀️ <span id="theme-label">Light</span>'
       : '🌙 <span id="theme-label">Dark</span>';
+    els.btnTheme.innerHTML = labelHtml;
     els.btnTheme.classList.toggle('active', theme === 'light');
+    if (els.mBtnTheme) {
+      els.mBtnTheme.textContent = theme === 'light' ? '☀️ Light' : '🌙 Dark';
+      els.mBtnTheme.classList.toggle('active', theme === 'light');
+    }
+    if (els.metaThemeColor) {
+      els.metaThemeColor.setAttribute('content', theme === 'light' ? '#eef2f7' : '#080d1a');
+    }
     renderSideCanvases();
     renderBoard(performance.now());
   }
@@ -315,6 +360,10 @@
     audio.volume = 0.35;
     els.musicLabel.textContent = musicEnabled ? 'ON' : 'OFF';
     els.btnMusic.classList.toggle('active', musicEnabled);
+    if (els.mBtnMusic) {
+      els.mBtnMusic.textContent = `🎵 Music: ${musicEnabled ? 'ON' : 'OFF'}`;
+      els.mBtnMusic.classList.toggle('active', musicEnabled);
+    }
 
     const shouldPlay = musicEnabled && running && !paused && !gameOver;
     if (shouldPlay) {
@@ -494,7 +543,7 @@
     candidates.sort((a, b) => b.score - a.score);
 
     // ~20% chance LexBot hallucinates a terrible spot with high fake confidence
-    const isBad = !piece.isGlitch && candidates.length > 4 && Math.random() < 0.22;
+    const isBad = !piece.isGlitch && candidates.length > 4 && Math.random() < 0.2;
     const pick = isBad
       ? candidates[Math.max(candidates.length - 1 - Math.floor(Math.random() * 3), 1)]
       : candidates[0];
@@ -523,20 +572,34 @@
 
   function updateCopilotMessage(piece) {
     if (!piece) return;
-    if (piece.isGlitch) {
-      els.aiConfidence.textContent = 'HALLUCINATION!';
-      els.aiConfidence.className = 'conf-badge glitch';
-      els.copilotFeed.innerHTML =
-        `⚠️ <strong>Model Glitch!</strong> Inserted <em>"${piece.name}"</em>. Press <kbd>R</kbd> to HITL Reject or scrub it in a full row!`;
-      return;
-    }
+    let badgeText = '';
+    let badgeClass = 'conf-badge';
+    let feedHtml = '';
 
-    if (aiSuggestion) {
-      els.aiConfidence.textContent = `${aiSuggestion.confidence}% CONFIDENT`;
-      els.aiConfidence.className = aiSuggestion.isBad ? 'conf-badge drift' : 'conf-badge';
-      els.copilotFeed.innerHTML = aiSuggestion.isBad
+    if (piece.isGlitch) {
+      badgeText = 'HALLUCINATION!';
+      badgeClass = 'conf-badge glitch';
+      feedHtml =
+        `⚠️ <strong>Model Glitch!</strong> Inserted <em>"${piece.name}"</em>. Use HITL (<kbd>R</kbd>) to reject or scrub it in a full row!`;
+    } else if (aiSuggestion) {
+      badgeText = `${aiSuggestion.confidence}% CONFIDENT`;
+      badgeClass = aiSuggestion.isBad ? 'conf-badge drift' : 'conf-badge';
+      feedHtml = aiSuggestion.isBad
         ? `🤖 Suggesting <strong>${piece.code}</strong> placement. <em>(Verify carefully—LexBot looks suspiciously confident!)</em>`
         : `🤖 Drafted <strong>${piece.name}</strong>. Cyan ghost shows optimal playbook slot.`;
+    }
+
+    if (badgeText) {
+      els.aiConfidence.textContent = badgeText;
+      els.aiConfidence.className = badgeClass;
+      els.copilotFeed.innerHTML = feedHtml;
+      if (els.mAiConfidence) {
+        els.mAiConfidence.textContent = badgeText;
+        els.mAiConfidence.className = badgeClass;
+      }
+      if (els.mCopilotFeed) {
+        els.mCopilotFeed.innerHTML = feedHtml;
+      }
     }
   }
 
@@ -610,6 +673,7 @@
     }
 
     sound.drop();
+    buzz(12);
     canHold = true;
     clearCompletedRows();
     spawnPiece();
@@ -664,6 +728,7 @@
     beamCharge = Math.min(100, beamCharge + chargeGain);
 
     sound.clear(count);
+    buzz(count >= 4 ? [30, 40, 30, 40, 60] : 30 * count);
 
     if (count >= 4) {
       showToast(`FULL EXECUTION! +${formatACV(gained)}`, 'good');
@@ -752,6 +817,7 @@
     hitlCatches++;
     score += 18000;
     sound.hitl();
+    buzz(40);
     showToast('HALLUCINATION REJECTED! +$18k', 'good');
     spawnPiece();
   }
@@ -788,6 +854,7 @@
       localStorage.setItem(BEST_KEY, String(bestScore));
     }
     sound.beam();
+    buzz(60);
     showToast('AI REDLINE BEAM! Row Cleared +$30k', 'good');
     aiSuggestion = computeAiSuggestion(active);
     syncUI();
@@ -818,7 +885,7 @@
     els.finalLines.textContent = String(linesCleared);
     els.finalCatches.textContent = String(hitlCatches);
     els.finalTraps.textContent = String(trapsAvoided);
-    els.btnStart.textContent = 'Draft Again (Enter)';
+    els.btnStart.textContent = startBtnText('Draft Again');
     els.overlay.classList.remove('hidden');
     syncUI();
   }
@@ -846,6 +913,7 @@
     els.gameoverStats.classList.add('hidden');
     els.overlay.classList.add('hidden');
     els.btnPause.textContent = '⏸ Pause';
+    if (els.mBtnPause) els.mBtnPause.textContent = '⏸';
 
     if (els.bgmAudio) els.bgmAudio.currentTime = 0;
     syncMusic();
@@ -859,10 +927,13 @@
     paused = !paused;
     syncMusic();
     els.btnPause.textContent = paused ? '▶ Resume' : '⏸ Pause';
+    if (els.mBtnPause) els.mBtnPause.textContent = paused ? '▶' : '⏸';
     if (paused) {
       els.overlayBadge.textContent = 'NEGOTIATION PAUSED';
       els.overlayTitle.textContent = 'Coffee Break';
-      els.overlayDesc.textContent = 'Press P or click Resume to jump back into the deal queue.';
+      els.overlayDesc.textContent = isDesktopKeyboard()
+        ? 'Press P or click Resume to jump back into the deal queue.'
+        : 'Tap Resume to jump back into the deal queue.';
       els.gameoverStats.classList.add('hidden');
       els.btnStart.textContent = 'Resume Drafting';
       els.overlay.classList.remove('hidden');
@@ -972,11 +1043,10 @@
     }
   }
 
-  function renderMiniPreview(c2d, canvas, piece, offsetY = 0, size = 22) {
+  function renderMiniPreview(c2d, canvas, piece, offsetY = null, size = 22) {
     if (!piece) return;
     const def = CLAUSES[piece.type];
     const m = def.matrix;
-    // Compute bounding box of filled cells
     let minC = m[0].length, maxC = 0, minR = m.length, maxR = 0;
     for (let r = 0; r < m.length; r++) {
       for (let c = 0; c < m[r].length; c++) {
@@ -989,8 +1059,10 @@
       }
     }
     const w = (maxC - minC + 1) * size;
+    const h = (maxR - minR + 1) * size;
     const startX = (canvas.width - w) / 2 - minC * size;
-    const startY = offsetY - minR * size;
+    const topY = offsetY === null ? (canvas.height - h) / 2 : offsetY;
+    const startY = topY - minR * size;
 
     const vis = getPieceVisuals(piece);
     for (let r = 0; r < m.length; r++) {
@@ -1000,7 +1072,7 @@
         const by = startY + r * size + 1;
         c2d.fillStyle = vis.color;
         c2d.beginPath();
-        c2d.roundRect(bx, by, size - 2, size - 2, 4);
+        c2d.roundRect(bx, by, size - 2, size - 2, 3);
         c2d.fill();
       }
     }
@@ -1025,17 +1097,36 @@
       nextCtx.textAlign = 'center';
       nextCtx.fillText(p.isGlitch ? '⚠ GLITCH CLAUSE' : p.code, nextCanvas.width / 2, slotTop + 48);
     });
+
+    if (mHoldCtx && mHoldCanvas) {
+      mHoldCtx.clearRect(0, 0, mHoldCanvas.width, mHoldCanvas.height);
+      if (holdPiece) renderMiniPreview(mHoldCtx, mHoldCanvas, holdPiece, null, 11);
+    }
+    if (mNextCtx && mNextCanvas) {
+      mNextCtx.clearRect(0, 0, mNextCanvas.width, mNextCanvas.height);
+      if (queue[0]) renderMiniPreview(mNextCtx, mNextCanvas, queue[0], null, 11);
+    }
   }
 
   function syncUI() {
     const stage = getStage();
-    els.score.textContent = formatACV(score);
-    els.best.textContent = formatACV(bestScore);
+    const holesCount = countHoles(board);
+    const acvStr = formatACV(score);
+    const bestStr = formatACV(bestScore);
+
+    els.score.textContent = acvStr;
+    els.best.textContent = bestStr;
     els.lines.textContent = String(linesCleared);
-    els.holes.textContent = String(countHoles(board));
+    els.holes.textContent = String(holesCount);
     els.quarterBadge.textContent = stage.quarter;
     els.stageName.textContent = stage.name;
     els.speedLabel.textContent = `${(780 / stage.interval).toFixed(1)}x`;
+
+    if (els.mScore) els.mScore.textContent = acvStr;
+    if (els.mStageVal) els.mStageVal.textContent = `${stage.quarter} · ${stage.name}`;
+    if (els.mBestVal) els.mBestVal.textContent = bestStr;
+    if (els.mLinesVal) els.mLinesVal.textContent = String(linesCleared);
+    if (els.mHolesVal) els.mHolesVal.textContent = String(holesCount);
 
     if (active) {
       els.clausePill.textContent = active.isGlitch
@@ -1051,18 +1142,24 @@
       els.comboPill.classList.add('hidden');
     }
 
-    // HITL pips
+    // HITL pips & button states
     els.hitlPips.innerHTML = '';
     for (let i = 0; i < MAX_HITL; i++) {
       const pip = document.createElement('span');
       pip.className = 'pip' + (i < hitlTokens ? ' filled' : '');
       els.hitlPips.appendChild(pip);
     }
-    els.btnHitl.disabled = !(running && !paused && active && active.isGlitch && hitlTokens > 0);
+    const canReject = Boolean(running && !paused && active && active.isGlitch && hitlTokens > 0);
+    els.btnHitl.disabled = !canReject;
+    if (els.mBtnHitl) els.mBtnHitl.disabled = !canReject;
+    if (els.mHitlCount) els.mHitlCount.textContent = String(hitlTokens);
 
-    // Beam meter
+    // Beam meter & button states
     els.beamFill.style.width = `${beamCharge}%`;
-    els.btnBeam.disabled = !(running && !paused && beamCharge >= 100);
+    const canBeam = Boolean(running && !paused && beamCharge >= 100);
+    els.btnBeam.disabled = !canBeam;
+    if (els.mBtnBeam) els.mBtnBeam.disabled = !canBeam;
+    if (els.mBeamPct) els.mBeamPct.textContent = `${beamCharge}%`;
 
     renderSideCanvases();
   }
@@ -1139,22 +1236,39 @@
     renderBoard(performance.now());
   });
 
-  document.querySelectorAll('.touch-controls button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const act = btn.dataset.act;
-      if (!running || paused || gameOver) return;
-      if (act === 'left') moveActive(-1, 0);
-      else if (act === 'right') moveActive(1, 0);
-      else if (act === 'down') moveActive(0, 1);
-      else if (act === 'rotate') rotateActive();
-      else if (act === 'drop') hardDrop();
-      else if (act === 'hold') holdActive();
-      else if (act === 'reject') rejectGlitch();
-      else if (act === 'beam') fireRedlineBeam();
-      syncUI();
-      renderBoard(performance.now());
-    });
-  });
+  const playable = () => running && !paused && !gameOver;
+  const afterInput = () => { syncUI(); renderBoard(performance.now()); };
+
+  function toggleTheme() {
+    applyTheme(theme === 'dark' ? 'light' : 'dark');
+  }
+
+  function toggleAiGhost() {
+    showAiGhost = !showAiGhost;
+    els.aiGhostLabel.textContent = showAiGhost ? 'ON' : 'OFF';
+    els.btnAiGhost.classList.toggle('active', showAiGhost);
+    if (els.mBtnAiGhost) {
+      els.mBtnAiGhost.textContent = `🤖 Ghost: ${showAiGhost ? 'ON' : 'OFF'}`;
+      els.mBtnAiGhost.classList.toggle('active', showAiGhost);
+    }
+    renderBoard(performance.now());
+  }
+
+  function toggleMusic() {
+    musicEnabled = !musicEnabled;
+    localStorage.setItem(MUSIC_KEY, musicEnabled ? 'on' : 'off');
+    syncMusic();
+  }
+
+  function toggleSound() {
+    sound.enabled = !sound.enabled;
+    els.soundLabel.textContent = sound.enabled ? 'ON' : 'OFF';
+    els.btnSound.classList.toggle('active', sound.enabled);
+    if (els.mBtnSound) {
+      els.mBtnSound.textContent = `🔊 SFX: ${sound.enabled ? 'ON' : 'OFF'}`;
+      els.mBtnSound.classList.toggle('active', sound.enabled);
+    }
+  }
 
   els.btnStart.addEventListener('click', () => {
     if (paused) togglePause();
@@ -1162,43 +1276,37 @@
   });
 
   els.btnPause.addEventListener('click', togglePause);
+  if (els.mBtnPause) els.mBtnPause.addEventListener('click', togglePause);
+
   els.btnHitl.addEventListener('click', () => {
     rejectGlitch();
-    syncUI();
-    renderBoard(performance.now());
+    afterInput();
   });
   els.btnBeam.addEventListener('click', () => {
     fireRedlineBeam();
-    syncUI();
-    renderBoard(performance.now());
+    afterInput();
   });
 
-  els.btnTheme.addEventListener('click', () => {
-    applyTheme(theme === 'dark' ? 'light' : 'dark');
-  });
+  els.btnTheme.addEventListener('click', toggleTheme);
+  if (els.mBtnTheme) els.mBtnTheme.addEventListener('click', toggleTheme);
 
-  els.btnAiGhost.addEventListener('click', () => {
-    showAiGhost = !showAiGhost;
-    els.aiGhostLabel.textContent = showAiGhost ? 'ON' : 'OFF';
-    els.btnAiGhost.classList.toggle('active', showAiGhost);
-    renderBoard(performance.now());
-  });
+  els.btnAiGhost.addEventListener('click', toggleAiGhost);
+  if (els.mBtnAiGhost) els.mBtnAiGhost.addEventListener('click', toggleAiGhost);
 
-  els.btnMusic.addEventListener('click', () => {
-    musicEnabled = !musicEnabled;
-    localStorage.setItem(MUSIC_KEY, musicEnabled ? 'on' : 'off');
-    syncMusic();
-  });
+  els.btnMusic.addEventListener('click', toggleMusic);
+  if (els.mBtnMusic) els.mBtnMusic.addEventListener('click', toggleMusic);
 
-  els.btnSound.addEventListener('click', () => {
-    sound.enabled = !sound.enabled;
-    els.soundLabel.textContent = sound.enabled ? 'ON' : 'OFF';
-    els.btnSound.classList.toggle('active', sound.enabled);
-  });
+  els.btnSound.addEventListener('click', toggleSound);
+  if (els.mBtnSound) els.mBtnSound.addEventListener('click', toggleSound);
 
   els.btnHelp.addEventListener('click', () => {
     els.helpModal.classList.remove('hidden');
   });
+  if (els.mBtnMenu) {
+    els.mBtnMenu.addEventListener('click', () => {
+      els.helpModal.classList.remove('hidden');
+    });
+  }
   els.btnCloseHelp.addEventListener('click', () => {
     els.helpModal.classList.add('hidden');
   });
@@ -1206,77 +1314,58 @@
     if (e.target === els.helpModal) els.helpModal.classList.add('hidden');
   });
 
-  // Initial Paint
-  board = createEmptyBoard();
-  els.best.textContent = formatACV(bestScore);
-  applyTheme(theme);
-  syncMusic();
-  syncUI();
-  renderBoard(0);
+  const mHoldPreview = document.querySelector('.mhud-preview[data-act="hold"]');
+  if (mHoldPreview) {
+    mHoldPreview.addEventListener('pointerdown', (e) => {
+      if (!playable()) return;
+      e.preventDefault();
+      holdActive();
+      afterInput();
+    });
+  }
+
   /* ======================================================================
-   ClauseDrop — mobile patch
-   ----------------------------------------------------------------------
-   This block runs inside the IIFE and must stay there: it reaches moveActive, rotateActive,
-   hardDrop, holdActive, rejectGlitch, fireRedlineBeam, togglePause,
-   syncUI, renderBoard, score, running, paused and gameOver through the
-   closure. Pasted outside, none of those exist and nothing will work.
-
-   Nothing above needs editing. The one optional edit is noted at the end.
-   ====================================================================== */
-
-  /* --- 0. small helpers ------------------------------------------- */
-
-  // Haptics are a no-op on desktop and on iOS Safari, which does not
-  // implement vibrate. Guarded so it never throws.
-  const buzz = (ms) => {
-    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {}
-  };
-
-  const playable = () => running && !paused && !gameOver;
-
-  // Every input path ends the same way, so say it once.
-  const afterInput = () => { syncUI(); renderBoard(performance.now()); };
-
-
-  /* --- 1. canvas: size to the viewport, sharp on high-DPI screens --
-
-     game.js never set canvas.width/height, so the backing store was
-     whatever the HTML declared (320x640) while CSS stretched it across
-     up to ~960 device pixels on a DPR-3 phone. That is the softness.
-
-     Only the board is rescaled. renderMiniPreview() centres its drawing
-     using canvas.width, so scaling the hold/next canvases would push
-     those previews off-centre. Left alone deliberately.
-
-     clearRect in renderBoard uses boardCanvas.width/height, which after
-     setTransform clears a larger rect than needed. Harmless.          */
-
+     Canvas Sizing (runs post-layout; measures .board-stage, never .canvas-wrap)
+     ====================================================================== */
   function fitBoard() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const stageEl = document.querySelector('.board-stage');
+    const frameEl = document.querySelector('.board-frame');
+    const wrapEl = boardCanvas.parentElement;
 
-    // Fit to whichever is tighter: the column width, or the height left
-    // once the HUD is accounted for. innerHeight tracks the collapsing
-    // browser chrome on mobile better than a CSS vh unit does.
-    const wrap = boardCanvas.parentElement;
-    const availW = Math.min(wrap ? wrap.clientWidth : 320, 520);
+    if (!stageEl || !frameEl || !wrapEl) return;
 
-    // Measure what is actually above and below the board rather than
-    // subtracting a guessed constant. A magic number was wrong the moment
-    // the topbar wrapped to a different number of rows.
+    const frameCS = getComputedStyle(frameEl);
+    const framePadX =
+      parseFloat(frameCS.paddingLeft) +
+      parseFloat(frameCS.paddingRight) +
+      parseFloat(frameCS.borderLeftWidth) +
+      parseFloat(frameCS.borderRightWidth);
+    const framePadY =
+      parseFloat(frameCS.paddingTop) +
+      parseFloat(frameCS.paddingBottom) +
+      parseFloat(frameCS.borderTopWidth) +
+      parseFloat(frameCS.borderBottomWidth);
+
+    let availW;
     let availH;
+
     if (window.innerWidth < 920) {
-      const top = wrap ? wrap.getBoundingClientRect().top : 180;
-      const pad = document.querySelector('.touch-controls');
-      const below = pad ? pad.getBoundingClientRect().height + 24 : 150;
-      availH = window.innerHeight - top - below;
+      // Measure the definite Row 2 grid cell directly (never canvas.parentElement).
+      availW = Math.max(120, stageEl.clientWidth - framePadX - 4);
+      availH = Math.max(240, stageEl.clientHeight - framePadY - 4);
     } else {
-      availH = window.innerHeight - 160;
+      availW = Math.min(346, Math.max(240, stageEl.clientWidth - framePadX - 4));
+      availH = Math.max(580, window.innerHeight - 165);
     }
 
-    let cssW = Math.min(availW, Math.max(180, availH / 2));
-    let cssH = cssW * 2;
+    const cssW = Math.floor(Math.min(availW, availH / 2));
+    const cssH = cssW * 2;
 
-    boardCanvas.style.maxWidth = 'none';   // beats the 320px rule in style.css
+    // Give both .canvas-wrap and #board-canvas a definite size to avoid circularity.
+    wrapEl.style.width = cssW + 'px';
+    wrapEl.style.height = cssH + 'px';
+    boardCanvas.style.maxWidth = 'none';
     boardCanvas.style.width = cssW + 'px';
     boardCanvas.style.height = cssH + 'px';
 
@@ -1287,26 +1376,20 @@
     renderBoard(performance.now());
   }
 
-  window.addEventListener('resize', fitBoard);
+  window.addEventListener('resize', () => requestAnimationFrame(fitBoard));
   window.addEventListener('orientationchange', () => setTimeout(fitBoard, 150));
-  fitBoard();
 
-
-  /* --- 2. the board is the controller -----------------------------
-
-     The original build had click handlers on eight small buttons and no
-     gestures, so moving four columns meant four taps while the piece
-     kept falling. Drag to move, tap to rotate, flick down to slam.     */
-
-  const SWIPE_CELL = 24;          // px of travel per column moved
-  const FLICK_PX = 80;            // vertical travel that counts as a slam
-  const FLICK_MS = 260;           // and how quickly it has to happen
-  const TAP_PX = 12;              // movement allowed before a tap is not a tap
+  /* ======================================================================
+     Board Gestures: drag to move, tap to rotate, flick down to hard drop
+     ====================================================================== */
+  const SWIPE_CELL = 24;
+  const FLICK_PX = 80;
+  const FLICK_MS = 260;
+  const TAP_PX = 12;
 
   let pStartX = 0, pStartY = 0, pLastX = 0, pLastY = 0, pStartT = 0;
-  let pMoved = false, pActive = false;
+  let pMoved = false, pDraggedHoriz = false, pActive = false;
 
-  // Without this, a slightly diagonal drag scrolls the page mid-game.
   boardCanvas.style.touchAction = 'none';
   document.documentElement.style.overscrollBehavior = 'contain';
 
@@ -1318,6 +1401,7 @@
     pStartY = pLastY = e.clientY;
     pStartT = performance.now();
     pMoved = false;
+    pDraggedHoriz = false;
     e.preventDefault();
   });
 
@@ -1328,15 +1412,15 @@
     const dx = e.clientX - pLastX;
     const dy = e.clientY - pLastY;
 
-    // Horizontal wins ties, so a sloppy sideways drag does not soft-drop.
     if (Math.abs(dx) >= SWIPE_CELL && Math.abs(dx) >= Math.abs(dy)) {
       const steps = Math.trunc(dx / SWIPE_CELL);
       for (let i = 0; i < Math.abs(steps); i++) moveActive(Math.sign(dx), 0);
       pLastX = e.clientX;
       pMoved = true;
+      pDraggedHoriz = true;
       afterInput();
     } else if (dy >= SWIPE_CELL) {
-      if (moveActive(0, 1)) score += 100;   // parity with ArrowDown
+      if (moveActive(0, 1)) score += 100;
       pLastY = e.clientY;
       pMoved = true;
       afterInput();
@@ -1353,11 +1437,10 @@
     const dy = e.clientY - pStartY;
 
     if (!pMoved && Math.hypot(dx, dy) < TAP_PX && dt < 300) {
-      rotateActive();                                   // tap rotates
+      rotateActive();
       buzz(8);
-    } else if (!pMoved && dy > FLICK_PX && dt < FLICK_MS &&
-               Math.abs(dx) < FLICK_PX) {
-      hardDrop();                                       // flick slams
+    } else if (!pDraggedHoriz && dy > FLICK_PX && dt < FLICK_MS && Math.abs(dx) < FLICK_PX) {
+      hardDrop();
       buzz(25);
     }
     afterInput();
@@ -1366,17 +1449,11 @@
   boardCanvas.addEventListener('pointerup', endPointer);
   boardCanvas.addEventListener('pointercancel', () => { pActive = false; });
 
-
-  /* --- 3. buttons: pointerdown, and hold to repeat ----------------
-
-     The originals were click handlers with no repeat. Rather than edit
-     that block, each button is cloned over itself, which drops every
-     listener attached to it, and then rewired here.
-
-     Repeat timing mirrors a desktop keyboard: a pause, then fast.      */
-
-  const HOLD_DELAY = 250;         // ms before auto-repeat starts
-  const HOLD_RATE = 60;           // ms between repeats after that
+  /* ======================================================================
+     Control Buttons: pointerdown + auto-repeat on movement only
+     ====================================================================== */
+  const HOLD_DELAY = 250;
+  const HOLD_RATE = 60;
 
   const ACTIONS = {
     left:   () => moveActive(-1, 0),
@@ -1385,18 +1462,13 @@
     rotate: () => rotateActive(),
     drop:   () => { hardDrop(); buzz(25); },
     hold:   () => holdActive(),
-    reject: () => { rejectGlitch(); buzz(40); },
-    beam:   () => { fireRedlineBeam(); buzz(60); },
+    reject: () => { rejectGlitch(); },
+    beam:   () => { fireRedlineBeam(); },
   };
 
-  // Only movement should repeat. Rotating or slamming on a long press is
-  // the fastest way to lose a piece you were just resting your thumb on.
   const REPEATS = new Set(['left', 'right', 'down']);
 
-  document.querySelectorAll('.touch-controls button').forEach((old) => {
-    const btn = old.cloneNode(true);
-    old.replaceWith(btn);
-
+  document.querySelectorAll('.touch-controls button').forEach((btn) => {
     btn.style.touchAction = 'none';
     let delayT = 0, repeatT = 0;
 
@@ -1428,77 +1500,22 @@
       btn.addEventListener(ev, stop));
   });
 
-  // The page can lose the pointer entirely (a call, a notification).
   window.addEventListener('blur', () => {
     pActive = false;
     document.querySelectorAll('.touch-controls button')
       .forEach((b) => b.dispatchEvent(new Event('pointercancel')));
   });
 
-
-  /* --- 4. pause when the app goes away ----------------------------
-
-     requestAnimationFrame stops in a hidden tab, so the piece freezes
-     and then resumes the instant you return, with the music still
-     running and no warning. On a phone that is every notification.      */
-
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && running && !paused && !gameOver) togglePause();
   });
 
-
-  /* --- 5. do not tell a phone to press Enter ----------------------- */
-
-  if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
-    if (els.btnStart) {
-      els.btnStart.textContent =
-        els.btnStart.textContent.replace(/\s*\(Enter\)\s*/i, '').trim();
-    }
-    const hint = document.createElement('p');
-    hint.className = 'touch-hint';
-    hint.textContent = 'Drag to move · tap to rotate · flick down to sign';
-    hint.style.cssText =
-      'margin:.6rem 0 0;font-size:11px;letter-spacing:.04em;opacity:.65;text-align:center';
-    if (els.overlayDesc && els.overlayDesc.parentElement) {
-      els.overlayDesc.parentElement.appendChild(hint);
-    }
-  }
-
-/* ======================================================================
-   OPTIONAL, one line, elsewhere in the file
-   ----------------------------------------------------------------------
-   Line-clear haptics cannot be added from here without duplicating the
-   clear logic. In the function that clears lines, next to the existing
-   sound.clear(count) call, add:
-
-       buzz(count >= 4 ? [30, 40, 30, 40, 60] : 30 * count);
-
-   An array makes a four-line clear feel different from a single. That is
-   most of what makes a web game feel native on Android.
-   ====================================================================== */
-
-/* ======================================================================
-   ClauseDrop — iOS zoom fix (addendum to the mobile patch)
-   ----------------------------------------------------------------------
-   The problem: tap-to-rotate and Safari's double-tap-to-zoom are the same
-   gesture. Rotate twice quickly and the page zooms instead.
-
-   Note that editing the viewport meta tag does NOT fix this. iOS Safari
-   has deliberately ignored user-scalable=no and maximum-scale since iOS
-   10, for accessibility reasons. Only the three things below work.
-   ====================================================================== */
-
-  /* 1. touch-action: manipulation is the one property iOS honours for
-        suppressing double-tap zoom. The board keeps 'none' so drags do
-        not scroll; everything else gets 'manipulation' so buttons still
-        feel instant but a double tap does nothing. */
-
+  /* ======================================================================
+     iOS Zoom Prevention & Touch Copy
+     ====================================================================== */
   const shell = document.querySelector('.app-shell') || document.body;
   shell.style.touchAction = 'manipulation';
   boardCanvas.style.touchAction = 'none';
-
-  /* 2. Stop the text selection magnifier appearing on a long press,
-        which otherwise fires while you are holding a movement button. */
 
   [shell.style, document.body.style].forEach((s) => {
     s.webkitUserSelect = 'none';
@@ -1506,17 +1523,9 @@
     s.webkitTouchCallout = 'none';
   });
 
-  /* 3. Pinch zoom arrives on iOS as gesture events, which touch-action
-        does not cover at all. These have to be cancelled explicitly, and
-        passive:false is required or preventDefault is ignored. */
-
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
     document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   });
-
-  /* 4. Belt and braces. Older iOS builds still zoom on a fast double tap
-        even with touch-action set, so swallow the second tap when it
-        lands on the board within the double-tap window. */
 
   let lastTouchEnd = 0;
   boardCanvas.addEventListener('touchend', (e) => {
@@ -1524,10 +1533,6 @@
     if (now - lastTouchEnd < 350) e.preventDefault();
     lastTouchEnd = now;
   }, { passive: false });
-
-  /* 5. If the page is already zoomed when the game starts, nothing above
-        un-zooms it, and fitBoard() will have measured a zoomed viewport.
-        visualViewport reports the real scale, so re-fit once it settles. */
 
   if (window.visualViewport) {
     let vvT = 0;
@@ -1537,8 +1542,20 @@
     });
   }
 
-/* ----------------------------------------------------------------------
-   Note: this prevents new zooming but cannot undo zoom Safari has already
-   applied to the page. Pinch out once and reload after a fresh install.
-   ---------------------------------------------------------------------- */
+  // Initial Paint (deferred fitBoard runs after CSS grid layout resolves)
+  board = createEmptyBoard();
+  els.best.textContent = formatACV(bestScore);
+  els.btnStart.textContent = startBtnText('Start Drafting');
+  if (!isDesktopKeyboard() && els.overlayDesc && els.overlayDesc.parentElement) {
+    const hint = document.createElement('p');
+    hint.className = 'touch-hint';
+    hint.textContent = 'Drag to move · tap to rotate · flick down to sign';
+    hint.style.cssText = 'margin:.2rem 0 0;font-size:11px;letter-spacing:.04em;opacity:.7;text-align:center';
+    els.overlayDesc.parentElement.appendChild(hint);
+  }
+  applyTheme(theme);
+  syncMusic();
+  syncUI();
+  requestAnimationFrame(fitBoard);
+  window.addEventListener('load', fitBoard);
 })();
