@@ -8,6 +8,7 @@
   const BEST_KEY = 'clausedrop_best_acv_v1';
   const THEME_KEY = 'clausedrop_theme_v1';
   const MUSIC_KEY = 'clausedrop_music_v1';
+  const CONTROLS_KEY = 'clausedrop_controls_v1';
 
   const THEME_PALETTES = {
     dark: {
@@ -215,10 +216,16 @@
     mHitlCount: document.getElementById('m-hitl-count'),
     mBtnBeam: document.getElementById('m-btn-beam'),
     mBeamPct: document.getElementById('m-beam-pct'),
+    mBtnControls: document.getElementById('m-btn-controls'),
+    mControlsLabel: document.getElementById('m-controls-label'),
     mBtnTheme: document.getElementById('m-btn-theme'),
+    mThemeState: document.getElementById('m-theme-state'),
     mBtnAiGhost: document.getElementById('m-btn-ai-ghost'),
+    mGhostState: document.getElementById('m-ghost-state'),
     mBtnMusic: document.getElementById('m-btn-music'),
+    mMusicState: document.getElementById('m-music-state'),
     mBtnSound: document.getElementById('m-btn-sound'),
+    mSoundState: document.getElementById('m-sound-state'),
     mStageVal: document.getElementById('m-stage-val'),
     mBestVal: document.getElementById('m-best-val'),
     mLinesVal: document.getElementById('m-lines-val'),
@@ -309,6 +316,8 @@
   let showAiGhost = true;
   let theme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
   let musicEnabled = localStorage.getItem(MUSIC_KEY) !== 'off';
+  let controlsMode = localStorage.getItem(CONTROLS_KEY) === 'pad' ? 'pad' : 'gestures';
+  let pausedByMenu = false;
   let running = false;
   let paused = false;
   let gameOver = false;
@@ -343,15 +352,24 @@
       : '🌙 <span id="theme-label">Dark</span>';
     els.btnTheme.innerHTML = labelHtml;
     els.btnTheme.classList.toggle('active', theme === 'light');
-    if (els.mBtnTheme) {
-      els.mBtnTheme.textContent = theme === 'light' ? '☀️ Light' : '🌙 Dark';
-      els.mBtnTheme.classList.toggle('active', theme === 'light');
-    }
+    if (els.mBtnTheme) els.mBtnTheme.classList.toggle('active', theme === 'light');
+    if (els.mThemeState) els.mThemeState.textContent = theme === 'light' ? '☀️ Light' : '🌙 Dark';
     if (els.metaThemeColor) {
       els.metaThemeColor.setAttribute('content', theme === 'light' ? '#eef2f7' : '#080d1a');
     }
     renderSideCanvases();
     renderBoard(performance.now());
+  }
+
+  function applyControlsMode(nextMode) {
+    controlsMode = nextMode === 'pad' ? 'pad' : 'gestures';
+    document.documentElement.setAttribute('data-controls', controlsMode);
+    localStorage.setItem(CONTROLS_KEY, controlsMode);
+    if (els.mBtnControls) els.mBtnControls.classList.toggle('active', controlsMode === 'pad');
+    if (els.mControlsLabel) {
+      els.mControlsLabel.textContent = controlsMode === 'pad' ? 'On-Screen Pad' : 'Gestures (Fullscreen)';
+    }
+    requestAnimationFrame(fitBoard);
   }
 
   function syncMusic() {
@@ -360,10 +378,8 @@
     audio.volume = 0.35;
     els.musicLabel.textContent = musicEnabled ? 'ON' : 'OFF';
     els.btnMusic.classList.toggle('active', musicEnabled);
-    if (els.mBtnMusic) {
-      els.mBtnMusic.textContent = `🎵 Music: ${musicEnabled ? 'ON' : 'OFF'}`;
-      els.mBtnMusic.classList.toggle('active', musicEnabled);
-    }
+    if (els.mBtnMusic) els.mBtnMusic.classList.toggle('active', musicEnabled);
+    if (els.mMusicState) els.mMusicState.textContent = musicEnabled ? 'ON' : 'OFF';
 
     const shouldPlay = musicEnabled && running && !paused && !gameOver;
     if (shouldPlay) {
@@ -1100,11 +1116,11 @@
 
     if (mHoldCtx && mHoldCanvas) {
       mHoldCtx.clearRect(0, 0, mHoldCanvas.width, mHoldCanvas.height);
-      if (holdPiece) renderMiniPreview(mHoldCtx, mHoldCanvas, holdPiece, null, 11);
+      if (holdPiece) renderMiniPreview(mHoldCtx, mHoldCanvas, holdPiece, null, 9);
     }
     if (mNextCtx && mNextCanvas) {
       mNextCtx.clearRect(0, 0, mNextCanvas.width, mNextCanvas.height);
-      if (queue[0]) renderMiniPreview(mNextCtx, mNextCanvas, queue[0], null, 11);
+      if (queue[0]) renderMiniPreview(mNextCtx, mNextCanvas, queue[0], null, 9);
     }
   }
 
@@ -1192,7 +1208,7 @@
     }
     if (e.code === 'KeyP' || e.code === 'Escape') {
       if (!els.helpModal.classList.contains('hidden')) {
-        els.helpModal.classList.add('hidden');
+        closeMenuModal();
       } else {
         togglePause();
       }
@@ -1247,10 +1263,8 @@
     showAiGhost = !showAiGhost;
     els.aiGhostLabel.textContent = showAiGhost ? 'ON' : 'OFF';
     els.btnAiGhost.classList.toggle('active', showAiGhost);
-    if (els.mBtnAiGhost) {
-      els.mBtnAiGhost.textContent = `🤖 Ghost: ${showAiGhost ? 'ON' : 'OFF'}`;
-      els.mBtnAiGhost.classList.toggle('active', showAiGhost);
-    }
+    if (els.mBtnAiGhost) els.mBtnAiGhost.classList.toggle('active', showAiGhost);
+    if (els.mGhostState) els.mGhostState.textContent = showAiGhost ? 'ON' : 'OFF';
     renderBoard(performance.now());
   }
 
@@ -1264,9 +1278,37 @@
     sound.enabled = !sound.enabled;
     els.soundLabel.textContent = sound.enabled ? 'ON' : 'OFF';
     els.btnSound.classList.toggle('active', sound.enabled);
-    if (els.mBtnSound) {
-      els.mBtnSound.textContent = `🔊 SFX: ${sound.enabled ? 'ON' : 'OFF'}`;
-      els.mBtnSound.classList.toggle('active', sound.enabled);
+    if (els.mBtnSound) els.mBtnSound.classList.toggle('active', sound.enabled);
+    if (els.mSoundState) els.mSoundState.textContent = sound.enabled ? 'ON' : 'OFF';
+  }
+
+  function toggleControlsMode() {
+    applyControlsMode(controlsMode === 'pad' ? 'gestures' : 'pad');
+  }
+
+  function openMenuModal() {
+    if (running && !paused && !gameOver) {
+      pausedByMenu = true;
+      paused = true;
+      syncMusic();
+      els.btnPause.textContent = '▶ Resume';
+      if (els.mBtnPause) els.mBtnPause.textContent = '▶';
+    }
+    els.helpModal.classList.remove('hidden');
+  }
+
+  function closeMenuModal() {
+    els.helpModal.classList.add('hidden');
+    if (pausedByMenu) {
+      pausedByMenu = false;
+      if (running && paused && !gameOver) {
+        paused = false;
+        syncMusic();
+        els.btnPause.textContent = '⏸ Pause';
+        if (els.mBtnPause) els.mBtnPause.textContent = '⏸';
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+      }
     }
   }
 
@@ -1290,6 +1332,8 @@
   els.btnTheme.addEventListener('click', toggleTheme);
   if (els.mBtnTheme) els.mBtnTheme.addEventListener('click', toggleTheme);
 
+  if (els.mBtnControls) els.mBtnControls.addEventListener('click', toggleControlsMode);
+
   els.btnAiGhost.addEventListener('click', toggleAiGhost);
   if (els.mBtnAiGhost) els.mBtnAiGhost.addEventListener('click', toggleAiGhost);
 
@@ -1299,19 +1343,11 @@
   els.btnSound.addEventListener('click', toggleSound);
   if (els.mBtnSound) els.mBtnSound.addEventListener('click', toggleSound);
 
-  els.btnHelp.addEventListener('click', () => {
-    els.helpModal.classList.remove('hidden');
-  });
-  if (els.mBtnMenu) {
-    els.mBtnMenu.addEventListener('click', () => {
-      els.helpModal.classList.remove('hidden');
-    });
-  }
-  els.btnCloseHelp.addEventListener('click', () => {
-    els.helpModal.classList.add('hidden');
-  });
+  els.btnHelp.addEventListener('click', openMenuModal);
+  if (els.mBtnMenu) els.mBtnMenu.addEventListener('click', openMenuModal);
+  els.btnCloseHelp.addEventListener('click', closeMenuModal);
   els.helpModal.addEventListener('click', (e) => {
-    if (e.target === els.helpModal) els.helpModal.classList.add('hidden');
+    if (e.target === els.helpModal) closeMenuModal();
   });
 
   const mHoldPreview = document.querySelector('.mhud-preview[data-act="hold"]');
@@ -1442,6 +1478,9 @@
     } else if (!pDraggedHoriz && dy > FLICK_PX && dt < FLICK_MS && Math.abs(dx) < FLICK_PX) {
       hardDrop();
       buzz(25);
+    } else if (!pDraggedHoriz && dy < -FLICK_PX && dt < FLICK_MS && Math.abs(dx) < FLICK_PX) {
+      holdActive();
+      buzz(15);
     }
     afterInput();
   }
@@ -1549,10 +1588,11 @@
   if (!isDesktopKeyboard() && els.overlayDesc && els.overlayDesc.parentElement) {
     const hint = document.createElement('p');
     hint.className = 'touch-hint';
-    hint.textContent = 'Drag to move · tap to rotate · flick down to sign';
+    hint.textContent = 'Drag ↔ move · Tap rotate · Flick ↓ drop · Swipe ↑ hold';
     hint.style.cssText = 'margin:.2rem 0 0;font-size:11px;letter-spacing:.04em;opacity:.7;text-align:center';
     els.overlayDesc.parentElement.appendChild(hint);
   }
+  applyControlsMode(controlsMode);
   applyTheme(theme);
   syncMusic();
   syncUI();

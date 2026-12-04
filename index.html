@@ -50,23 +50,23 @@
       </div>
     </header>
 
-    <!-- MOBILE ROW 1: COMPACT HUD STRIP (< 920px) -->
+    <!-- MOBILE ROW 1: ULTRA-SLIM HUD STRIP (< 920px) -->
     <header class="mobile-hud" aria-label="Game status">
       <div class="mhud-stat">
         <span class="mhud-label">ACV</span>
         <strong id="m-score-val" class="mhud-value">$0</strong>
       </div>
-      <div class="mhud-preview" data-act="hold" title="Hold clause">
+      <div class="mhud-preview" data-act="hold" title="Tap to Hold clause">
         <span class="mhud-label">HOLD</span>
-        <canvas id="m-hold-canvas" width="52" height="36"></canvas>
+        <canvas id="m-hold-canvas" width="44" height="30"></canvas>
       </div>
       <div class="mhud-preview">
         <span class="mhud-label">NEXT</span>
-        <canvas id="m-next-canvas" width="52" height="36"></canvas>
+        <canvas id="m-next-canvas" width="44" height="30"></canvas>
       </div>
       <div class="mhud-actions">
         <button id="m-btn-pause" class="mhud-icon-btn" type="button" aria-label="Pause game">⏸</button>
-        <button id="m-btn-menu" class="mhud-icon-btn" type="button" aria-label="Menu and rules">☰</button>
+        <button id="m-btn-menu" class="mhud-icon-btn" type="button" aria-label="Game menu">☰</button>
       </div>
     </header>
 
@@ -234,39 +234,58 @@
       </aside>
     </main>
 
-    <!-- MOBILE ROW 3: DOCKED THUMB CONTROLS (< 920px) -->
+    <!-- MOBILE ROW 3: DOCKED CONTROLS (Fullscreen Gestures = HITL+BEAM only; Pad = full D-pad) -->
     <nav class="mobile-controls touch-controls" aria-label="Game controls">
-      <button type="button" data-act="left" aria-label="Move Left">◀</button>
-      <button type="button" data-act="down" aria-label="Soft Drop">▼</button>
-      <button type="button" data-act="rotate" aria-label="Rotate">⟳</button>
-      <button type="button" data-act="right" aria-label="Move Right">▶</button>
-      <button type="button" data-act="drop" aria-label="Hard Drop">DROP</button>
-      <button type="button" data-act="hold" aria-label="Hold Clause">HOLD</button>
+      <button type="button" class="pad-only" data-act="left" aria-label="Move Left">◀</button>
+      <button type="button" class="pad-only" data-act="down" aria-label="Soft Drop">▼</button>
+      <button type="button" class="pad-only" data-act="rotate" aria-label="Rotate">⟳</button>
+      <button type="button" class="pad-only" data-act="right" aria-label="Move Right">▶</button>
+      <button type="button" class="pad-only" data-act="drop" aria-label="Hard Drop">DROP</button>
+      <button type="button" class="pad-only" data-act="hold" aria-label="Hold Clause">HOLD</button>
       <button type="button" id="m-btn-hitl" class="danger" data-act="reject" aria-label="HITL Reject">
-        HITL <span id="m-hitl-count" class="btn-badge">3</span>
+        🛡 HITL <span id="m-hitl-count" class="btn-badge">3</span>
       </button>
       <button type="button" id="m-btn-beam" class="ai" data-act="beam" aria-label="AI Redline Beam">
-        BEAM <span id="m-beam-pct" class="btn-badge">0%</span>
+        ⚡ BEAM <span id="m-beam-pct" class="btn-badge">0%</span>
       </button>
     </nav>
   </div>
 
-  <!-- HELP / MOBILE OPS DRAWER MODAL -->
+  <!-- MENU / RULES MODAL -->
   <div id="help-modal" class="modal hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>ClauseDrop — Ops &amp; Rules</h3>
+        <h3 id="modal-title">Menu &amp; Rules</h3>
         <button id="btn-close-help" class="icon-close" type="button" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <!-- Mobile-only live controls, stats & LexBot feed -->
+        <!-- Mobile Menu: Controls, Music, SFX, Theme, AI Ghost, Stats -->
         <div class="mobile-drawer-extras">
-          <div class="drawer-toggles">
-            <button id="m-btn-theme" class="pill-btn" type="button">🌙 Dark</button>
-            <button id="m-btn-ai-ghost" class="pill-btn active" type="button">🤖 Ghost: ON</button>
-            <button id="m-btn-music" class="pill-btn active" type="button">🎵 Music: ON</button>
-            <button id="m-btn-sound" class="pill-btn active" type="button">🔊 SFX: ON</button>
+          <div class="menu-section-title">SETTINGS &amp; CONTROLS</div>
+          <div class="menu-list">
+            <button id="m-btn-controls" class="menu-row-btn" type="button">
+              <span>🎮 Controls Mode</span>
+              <strong id="m-controls-label" class="menu-pill">Gestures (Fullscreen)</strong>
+            </button>
+            <button id="m-btn-music" class="menu-row-btn active" type="button">
+              <span>🎵 Background Music</span>
+              <strong id="m-music-state" class="menu-pill">ON</strong>
+            </button>
+            <button id="m-btn-sound" class="menu-row-btn active" type="button">
+              <span>🔊 Sound Effects</span>
+              <strong id="m-sound-state" class="menu-pill">ON</strong>
+            </button>
+            <button id="m-btn-theme" class="menu-row-btn" type="button">
+              <span>🌓 Appearance</span>
+              <strong id="m-theme-state" class="menu-pill">🌙 Dark</strong>
+            </button>
+            <button id="m-btn-ai-ghost" class="menu-row-btn active" type="button">
+              <span>🤖 LexBot AI Ghost</span>
+              <strong id="m-ghost-state" class="menu-pill">ON</strong>
+            </button>
           </div>
+
+          <div class="menu-section-title">LEGAL OPS STATUS</div>
           <div class="drawer-kpis">
             <div><span>Stage</span><strong id="m-stage-val">—</strong></div>
             <div><span>Best ACV</span><strong id="m-best-val">$0</strong></div>
@@ -284,9 +303,10 @@
           </div>
         </div>
 
+        <div class="menu-section-title">HOW TO PLAY</div>
         <p><strong>Goal:</strong> Fit falling contract clauses into complete horizontal rows to sign &amp; ship deals before the stack reaches the top.</p>
         <ul>
-          <li><strong>Touch Gestures:</strong> Drag left/right on the board to move, tap to rotate, drag down to soft drop, or flick down to hard drop.</li>
+          <li><strong>Touch Gestures:</strong> Drag left/right on the board to move, tap to rotate, drag down to soft drop, flick down to hard drop, and swipe up (or tap HOLD) to hold.</li>
           <li><strong>AI Ghost Suggestion:</strong> LexBot projects an outline where it thinks the clause belongs. Watch out—about <strong>20% of the time</strong> LexBot hallucinates a terrible spot with high fake confidence!</li>
           <li><strong>Hallucination Glitch Blocks:</strong> Periodically a flashing red-purple block drops (e.g., <em>"Arbitration by Coin Toss"</em>). Use <strong>HITL</strong> (<kbd>R</kbd>) while it’s falling to spend a token and reject it, or clear the row it lands in to scrub it.</li>
           <li><strong>AI Redline Beam:</strong> Clearing rows charges your CLM Copilot meter. At 100%, use <strong>BEAM</strong> (<kbd>E</kbd>) to vaporize your worst row.</li>
